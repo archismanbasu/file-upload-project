@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>CSV Upload using Template</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; background:#fff7f0; padding:30px; }
+    .card { width:640px; margin: 0 auto; background:white; border-radius:10px; padding:20px; box-shadow:0 6px 18px rgba(0,0,0,0.08); }
+    h1 { color:#f25c05; text-align:center; }
+    label { display:block; margin-top:12px; font-weight:600; }
+    select, input[type=file] { width:100%; padding:8px; border-radius:6px; border:1px solid #ddd; }
+    .row { display:flex; gap:10px; margin-top:12px; }
+    button { padding:10px 14px; border-radius:8px; border:none; cursor:pointer; font-weight:600; }
+    .upload { background:#f25c05; color:#fff; flex:1; }
+    .download { background:#ff944d; color:#fff; flex:1; }
+    .tags { margin-top:14px; }
+    .tag { display:inline-block; padding:6px 10px; border-radius:12px; margin-right:8px; background:#fce5cd; font-size:13px; }
+    table { width:100%; border-collapse:collapse; margin-top:18px; }
+    th { background:#f25c05; color:#fff; padding:10px; text-align:left; }
+    td { padding:8px; border-bottom:1px solid #eee; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>File Upload using Template (CSV)</h1>
+
+    <label for="template">Select Template</label>
+    <select id="template">
+      <option value="payments">Payments</option>
+      <option value="invoice">Invoice</option>
+      <option value="transactions">Transactions</option>
+    </select>
+
+    <label for="fileInput">Choose CSV File</label>
+    <input id="fileInput" type="file" accept=".csv">
+
+    <div class="row">
+      <button class="upload" onclick="uploadFile()">Upload</button>
+      <button class="download" onclick="downloadTemplate()">Download Template</button>
+    </div>
+
+    <div class="tags" id="tags"></div>
+
+    <table id="previewTable" style="display:none">
+      <thead><tr id="tableHead"></tr></thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+<script>
+  const baseUrl = "http://localhost:8080/api/files";
+
+  async function uploadFile() {
+    const fileEl = document.getElementById('fileInput');
+    const template = document.getElementById('template').value;
+    if (!fileEl.files.length) { alert('Please pick a CSV file'); return; }
+
+    const fd = new FormData();
+    fd.append('file', fileEl.files[0]);
+    fd.append('template', template);
+
+    try {
+      const res = await fetch(`${baseUrl}/upload`, { method: 'POST', body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(JSON.stringify(json));
+      alert('Upload successful');
+      viewFile(template);
+    } catch (err) {
+      alert('Upload error: ' + err.message);
+      console.error(err);
+    }
+  }
+
+  async function viewFile(template) {
+    try {
+      const res = await fetch(`${baseUrl}/view/${template}`);
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(txt);
+      }
+      const lines = await res.json();
+      if (!Array.isArray(lines) || !lines.length) {
+        alert('No preview available');
+        return;
+      }
+
+      const headerRow = lines[0].split(',');
+      const tableHead = document.getElementById('tableHead');
+      const tableBody = document.getElementById('tableBody');
+      tableHead.innerHTML = '';
+      tableBody.innerHTML = '';
+
+      headerRow.forEach(h => {
+        const th = document.createElement('th'); th.textContent = h.trim().toUpperCase(); tableHead.appendChild(th);
+      });
+
+      lines.slice(1).forEach(line => {
+        const tr = document.createElement('tr');
+        const cells = line.split(',');
+        headerRow.forEach((_, i) => {
+          const td = document.createElement('td'); td.textContent = (cells[i] || '').trim(); tr.appendChild(td);
+        });
+        tableBody.appendChild(tr);
+      });
+
+      document.getElementById('previewTable').style.display = 'table';
+      document.getElementById('tags').innerHTML =
+        `<span class="tag">Number Columns: ${headerRow.length}</span><span class="tag">Date Columns: 1</span><span class="tag">Alphanumeric: 0</span>`;
+    } catch (err) {
+      alert('View failed: ' + err.message);
+    }
+  }
+
+  function downloadTemplate() {
+    const template = document.getElementById('template').value;
+    // open in new tab — browser will download
+    window.open(`${baseUrl}/download/${template}`, '_blank');
+  }
+
+  // optional: auto-preview existing stored template on load
+  window.addEventListener('load', () => {
+    const template = document.getElementById('template').value;
+    viewFile(template);
+  });
+</script>
+</body>
+</html>
